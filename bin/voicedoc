@@ -1,0 +1,15 @@
+#!/bin/sh
+# voicedoc launcher. Works from Shortcuts' "Run Shell Script", whose PATH is minimal.
+# Follows symlinks so you can link it into ~/.local/bin.
+SRC="$0"
+while [ -h "$SRC" ]; do
+  DIR=$(cd "$(dirname "$SRC")" && pwd)
+  SRC=$(readlink "$SRC")
+  case "$SRC" in /*) ;; *) SRC="$DIR/$SRC" ;; esac
+done
+ROOT=$(cd "$(dirname "$SRC")/.." && pwd)
+# Homebrew (Apple Silicon + Intel), pip --user scripts, VS Code `code` locations.
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/Applications/Visual Studio Code.app/Contents/Resources/app/bin:/Applications/Visual Studio Code.app/Contents/Resources/app/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1
+exec python3 -m voicedoc "$@"

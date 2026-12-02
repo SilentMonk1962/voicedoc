@@ -1,0 +1,7 @@
+.env
+data/
+bin/syscap
+__pycache__/
+*.pyc
+*.tmp
+.DS_Store
