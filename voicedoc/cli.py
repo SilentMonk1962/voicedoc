@@ -55,6 +55,31 @@ def do_toggle(cfg: Config, log: Logger, doc_mode: Optional[str] = None,
             atomic_write_text(stamp, repr(time.time()))
 
 
+def do_start_stop(cfg: Config, log: Logger, action: str, doc_mode: Optional[str] = None,
+                  detector: Callable = detect_teams) -> Tuple[int, str, str]:
+    """Idempotent start/stop for push-to-talk. No debounce: a short hold must still stop.
+
+    action: "start" (no-op if already recording; a stale state is recovered first)
+            "stop"  (no-op if not recording)
+    """
+    cfg.data_dir.mkdir(parents=True, exist_ok=True)
+    with file_lock(cfg.data_dir / "toggle.lock", blocking=False) as got:
+        if not got:
+            return 0, "busy", "Busy: previous press still being handled"
+        try:
+            state = st.read_state(cfg.state_file)
+            if action == "start":
+                if state and st.is_active(state):
+                    return 0, "noop", "Already recording"
+                if state:  # stale: queue its audio, then start fresh
+                    recorder.stop_recording(cfg, log, state)
+            elif not state:
+                return 0, "noop", "Not recording"
+            return _handle_press(cfg, log, doc_mode, detector)
+        finally:
+            atomic_write_text(cfg.data_dir / "last_toggle", repr(time.time()))
+
+
 def _handle_press(cfg: Config, log: Logger, doc_mode: Optional[str],
                   detector: Callable) -> Tuple[int, str, str]:
     """Stop if a recording exists (live or stale), otherwise start one."""
@@ -264,6 +289,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("toggle", help="start/stop recording (bind this to the hotkey)")
     t.add_argument("--mode", choices=["meeting", "dictation"], help="force the document type")
+    sa = sub.add_parser("start", help="start recording if idle (push-to-talk)")
+    sa.add_argument("--mode", choices=["meeting", "dictation"])
+    sub.add_parser("stop", help="stop recording if active (push-to-talk)")
     r = sub.add_parser("retry", help="retry unfinished jobs")
     r.add_argument("--all", action="store_true", help="ignore backoff, include blocked/exhausted")
     r.add_argument("job_id", nargs="?", help="retry only this job id")
@@ -295,6 +323,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         rc, action, msg = do_toggle(cfg, log, args.mode)
         print(msg)
         spawn_worker(cfg, log)  # stop -> process the new job; any press -> retry due jobs
+        return rc
+    if cmd in ("start", "stop"):
+        rc, action, msg = do_start_stop(cfg, log, cmd, getattr(args, "mode", None))
+        print(msg)
+        spawn_worker(cfg, log)
         return rc
     if cmd == "_worker":
         signal.signal(signal.SIGHUP, signal.SIG_IGN)

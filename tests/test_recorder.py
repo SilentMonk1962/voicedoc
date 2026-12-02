@@ -128,6 +128,28 @@ class RecorderTests(TmpTestCase):
         self.assertIn("Microphone", msg)
         self.assertIsNone(st.read_state(self.cfg.state_file))
 
+    def test_start_stop_are_idempotent_and_ignore_debounce(self):
+        self.assertEqual(self.press_ss("stop")[1], "noop")             # nothing to stop
+        self.assertEqual(self.press_ss("start")[1], "start")
+        self.assertEqual(self.press_ss("start")[1], "noop")            # already recording
+        rc, action, _ = self.press_ss("stop")                          # immediately: no debounce
+        self.assertEqual((rc, action), (0, "stop"))
+        self.assertEqual(len(jobs.list_jobs(self.cfg)), 1)
+        self.assertEqual(self.press_ss("stop")[1], "noop")
+
+    def test_start_recovers_stale_state_then_starts(self):
+        self.press_ss("start")
+        s = st.read_state(self.cfg.state_file)
+        time.sleep(1.0)
+        os.kill(s["mic_pid"], signal.SIGKILL)
+        time.sleep(0.4)
+        self.assertEqual(self.press_ss("start")[1], "start")
+        self.assertNotEqual(st.read_state(self.cfg.state_file)["id"], s["id"])
+        self.assertEqual([j["id"] for _, j in jobs.list_jobs(self.cfg)].count(s["id"]), 1)
+
+    def press_ss(self, action):
+        return cli.do_start_stop(self.cfg, self.log, action, None, NO_MEETING)
+
     def test_mode_override(self):
         self.press(NO_MEETING, mode="meeting")
         time.sleep(1.0)
