@@ -125,6 +125,12 @@ class TextHelperTests(unittest.TestCase):
         self.assertIn('title: "He said \\"hi\\": ok"', fm)
         self.assertIn("parts: 2", fm)
 
+    def test_slug_keeps_non_ascii_titles(self):
+        from voicedoc.util import slugify
+        self.assertEqual(slugify("गिनती का अभ्यास"), "गिनती-का-अभ्यास")
+        self.assertEqual(slugify("Weekly Sync: Q4!"), "weekly-sync-q4")
+        self.assertEqual(slugify("!!!"), "untitled")
+
     def test_parse_avfoundation_devices(self):
         text = ("[AVFoundation indev @ 0x1] AVFoundation video devices:\n"
                 "[AVFoundation indev @ 0x1] [0] FaceTime HD Camera\n"

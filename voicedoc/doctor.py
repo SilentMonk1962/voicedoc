@@ -108,16 +108,21 @@ def run_doctor(cfg: Config, log: Logger, build: bool = False, probe: bool = Fals
             add(FAIL, "build syscap", "swiftc not found: run `xcode-select --install`")
         else:
             binary.parent.mkdir(exist_ok=True)
-            r = run([swiftc, "-O", "-swift-version", "5", str(ROOT / "swift" / "syscap.swift"),
-                     "-o", str(binary)], timeout=600)
-            add(OK if r.returncode == 0 else FAIL, "build syscap",
-                "bin/syscap built" if r.returncode == 0 else r.stderr.strip()[-400:])
+            for src, out in (("syscap.swift", "syscap"), ("indicator.swift", "vdindicator")):
+                r = run([swiftc, "-O", "-swift-version", "5", str(ROOT / "swift" / src),
+                         "-o", str(ROOT / "bin" / out)], timeout=600)
+                add(OK if r.returncode == 0 else FAIL, "build " + out,
+                    "bin/%s built" % out if r.returncode == 0 else r.stderr.strip()[-400:])
     if binary.exists():
         add(OK, "system audio tool", str(binary))
     elif shutil.which("swift"):
         add(WARN, "system audio tool", "bin/syscap not built (slow JIT fallback). Run: voicedoc doctor --build")
     else:
         add(WARN, "system audio tool", "no swift: Teams meetings will record mic only")
+
+    ind = ROOT / "bin" / "vdindicator"
+    add(OK if ind.exists() else WARN, "menu-bar indicator",
+        str(ind) if ind.exists() else "not built: run voicedoc doctor --build")
 
     # --- editor
     code = shutil.which("code")

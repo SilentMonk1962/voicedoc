@@ -44,6 +44,8 @@ DEFAULTS: Dict[str, str] = {
     "TEAMS_UDP_PORTS": "3478,3479,3480,3481",
     "MIC_DEVICE": "0",                   # avfoundation audio index or name; see `voicedoc devices`
     "MIC_INPUT_OVERRIDE": "",            # test hook: replaces "-f avfoundation -i :0"
+    "INDICATOR": "true",                 # red "● REC mm:ss" in the menu bar while recording
+    "INDICATOR_CMD": "",                 # blank = bin/vdindicator (built by doctor --build)
     "SYSCAP_CMD": "",                    # blank = bin/syscap, else `swift swift/syscap.swift`
     "STOP_WAIT_SEC": "10",
     "DEBOUNCE_SEC": "1.0",
@@ -170,6 +172,8 @@ class Config:
         self.mic_device = v["MIC_DEVICE"].strip()
         self.mic_input_override = v["MIC_INPUT_OVERRIDE"].strip()
         self.syscap_cmd = v["SYSCAP_CMD"].strip()
+        self.indicator = _bool(v["INDICATOR"])
+        self.indicator_cmd = v["INDICATOR_CMD"].strip()
         self.stop_wait_sec = float(v["STOP_WAIT_SEC"])
         self.debounce_sec = float(v["DEBOUNCE_SEC"])
         # processing

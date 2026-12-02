@@ -25,7 +25,10 @@ def fmt_hms(sec: float) -> str:
 
 
 def slugify(text: str, maxlen: int = 50) -> str:
-    s = re.sub(r"[^a-zA-Z0-9]+", "-", text).strip("-").lower()
+    # keep letters, combining marks (Devanagari vowel signs) and digits; rest -> "-"
+    import unicodedata
+    kept = "".join(c if unicodedata.category(c)[0] in "LMN" else "-" for c in text)
+    s = re.sub(r"-+", "-", kept).strip("-").lower()
     return s[:maxlen].strip("-") or "untitled"
 
 

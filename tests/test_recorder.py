@@ -150,6 +150,19 @@ class RecorderTests(TmpTestCase):
     def press_ss(self, action):
         return cli.do_start_stop(self.cfg, self.log, action, None, NO_MEETING)
 
+    def test_indicator_shown_while_recording_and_removed_on_stop(self):
+        fake = self.tmp / "fake_ind.py"
+        fake.write_text("import sys, time\nopen(sys.argv[1] if False else '/dev/null','w')\ntime.sleep(60)\n")
+        self.cfg = make_cfg(self.tmp, MIC_INPUT_OVERRIDE=MIC, INDICATOR_CMD="%s %s" % (sys.executable, fake))
+        self.press()
+        s = st.read_state(self.cfg.state_file)
+        self.assertTrue(s["ind_pid"])
+        self.assertTrue(st.pid_alive(s["ind_pid"]))
+        time.sleep(1.0)
+        self.press()
+        time.sleep(0.3)
+        self.assertFalse(st.pid_alive(s["ind_pid"]))
+
     def test_mode_override(self):
         self.press(NO_MEETING, mode="meeting")
         time.sleep(1.0)

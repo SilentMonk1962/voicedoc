@@ -61,6 +61,26 @@ def _spawn(cmd: List[str], log_path: Path) -> subprocess.Popen:
         fh.close()
 
 
+def _start_indicator(cfg: Config, state: Dict[str, Any], log: Logger) -> Optional[int]:
+    """Red menu-bar timer while recording. Optional: absent binary = no indicator."""
+    if not cfg.indicator:
+        return None
+    if cfg.indicator_cmd:
+        cmd = shlex.split(cfg.indicator_cmd)
+    else:
+        binary = ROOT / "bin" / "vdindicator"
+        if not (binary.exists() and os.access(str(binary), os.X_OK)):
+            return None
+        cmd = [str(binary)]
+    cmd += [str(int(state["started_at"])), state["mode"], str(ROOT / "bin" / "voicedoc"),
+            str(state["mic_pid"])]
+    try:
+        return _spawn(cmd, Path(state["dir"]) / "indicator.log").pid
+    except OSError as e:
+        log.warn("indicator_failed", error=str(e))
+        return None
+
+
 def _start_system_audio(cfg: Config, rec_dir: Path, log: Logger) -> Tuple[Optional[int], Optional[str], str]:
     """-> (pid or None, filename or None, note). note explains a fallback."""
     cmd = resolve_syscap(cfg)
@@ -126,6 +146,7 @@ def start_recording(cfg: Config, log: Logger, doc_mode: Optional[str] = None,
         if pid:
             state.update(mode="mic+system", sys_pid=pid, sys_file=fname)
         state["note"] = note
+    state["ind_pid"] = _start_indicator(cfg, state, log)
     st.write_state(cfg.state_file, state)
     log.info("record_start", id=rec_id, mode=state["mode"], signals=state["signals"], note=state["note"])
     return state
@@ -161,6 +182,7 @@ def stop_recording(cfg: Config, log: Logger, state: Dict[str, Any]) -> Tuple[Opt
     to disk is queued, so nothing is orphaned.
     """
     stale = not st.is_active(state)
+    _terminate(state.get("ind_pid"), None, 1.0, log, "indicator")  # hide the red timer first
     sys_needle = None  # system capture binary name varies (syscap / swift / test hook)
     _terminate(state.get("sys_pid"), sys_needle, cfg.stop_wait_sec, log, "system")
     _terminate(state.get("mic_pid"), "ffmpeg", cfg.stop_wait_sec, log, "mic")
