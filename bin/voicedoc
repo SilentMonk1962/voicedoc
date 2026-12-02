@@ -12,4 +12,7 @@ ROOT=$(cd "$(dirname "$SRC")/.." && pwd)
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/Applications/Visual Studio Code.app/Contents/Resources/app/bin:/Applications/Visual Studio Code.app/Contents/Resources/app/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1
-exec python3 -m voicedoc "$@"
+# Use Apple's Python (ships with Xcode Command Line Tools); no other Python needed.
+PY=/usr/bin/python3
+[ -x "$PY" ] || PY=python3
+exec "$PY" -m voicedoc "$@"
