@@ -83,6 +83,10 @@ class PayloadTests(TmpTestCase):
                                                 FORMATTER_MODEL="llama3.1:8b")).build_payload("s", "u")
         self.assertNotIn("provider", ollama)       # config-only swap to Ollama
         self.assertNotIn("usage", ollama)
+        self.assertNotIn("reasoning", orf)
+        luna = OpenAICompatFormatter(make_cfg(self.tmp, FORMATTER_MODEL="openai/gpt-6-luna",
+                                              FORMATTER_REASONING_EFFORT="low")).build_payload("s", "u")
+        self.assertEqual(luna["reasoning"], {"effort": "low"})
 
     def test_formatter_url_and_parse(self):
         seen = {}

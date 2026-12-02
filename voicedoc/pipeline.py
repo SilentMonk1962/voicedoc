@@ -42,6 +42,10 @@ def estimate_cost(cfg: Config, stage: str, usage: Usage, audio_sec: float) -> fl
             + (usage.tokens_out or 0) / 1e6 * cfg.fmt_price_out)
 
 
+def cost_text(cfg: Config, usd: float) -> str:
+    return "Rs %.2f ($%.4f)" % (usd * cfg.usd_inr, usd)
+
+
 def open_in_editor(cfg: Config, log: Logger, path: Path) -> None:
     """VS Code via the `code` CLI, falling back to `open -a`. Detached, never raises."""
     candidates: List[List[str]] = []
@@ -184,8 +188,16 @@ class Pipeline:
                 last = e
         raise last or PermanentError("mix failed")
 
-    def _log_usage(self, job_id: str, stage: str, model: str, usage: Usage, audio_sec: float) -> None:
+    def _log_usage(self, job_id: str, stage: str, model: str, usage: Usage, audio_sec: float,
+                   job: Optional[Dict[str, Any]] = None) -> None:
         usd = estimate_cost(self.cfg, stage, usage, audio_sec)
+        if job is not None:  # running per-job totals, saved in job.json
+            c = job.setdefault("cost", {"usd": 0.0, "stt_audio_sec": 0.0, "tokens_in": 0, "tokens_out": 0})
+            c["usd"] += usd
+            if stage == "transcribe":
+                c["stt_audio_sec"] += audio_sec
+            c["tokens_in"] += usage.tokens_in or 0
+            c["tokens_out"] += usage.tokens_out or 0
         self.log.usage(job_id, stage, model, audio_sec, usage.tokens_in, usage.tokens_out,
                        usage.latency_ms, usd, usd * self.cfg.usd_inr)
 
@@ -198,7 +210,9 @@ class Pipeline:
             data = read_json(cache, None)
             if data is None:  # cache miss: this is the only place STT is paid for
                 res = self.transcriber.transcribe(d / "parts" / p["file"])
-                self._log_usage(job["id"], "transcribe", self.transcriber.model, res.usage, p["duration"])
+                self._log_usage(job["id"], "transcribe", self.transcriber.model, res.usage,
+                                p["duration"], job)
+                jobs.save(d, job)
                 data = {"segments": [s.to_dict() for s in res.segments],
                         "diarized": res.diarized, "language": res.language}
                 atomic_write_json(cache, data)
@@ -218,7 +232,8 @@ class Pipeline:
             self.log.info("format_cached", job=job["id"])
             return data["text"]
         res = self.formatter.format(prompt_for(job["doc_mode"]), render_for_llm(results, meta))
-        self._log_usage(job["id"], "format", self.formatter.model, res.usage, 0.0)
+        self._log_usage(job["id"], "format", self.formatter.model, res.usage, 0.0, job)
+        jobs.save(d, job)
         text = strip_code_fences(res.text)
         if not text.strip():
             raise TransientError("formatter returned empty text")
@@ -239,6 +254,7 @@ class Pipeline:
         stem = "%s_%s" % (created.strftime("%Y-%m-%d_%H%M%S"), slugify(title))
         speakers = max((len({s["speaker"] for s in r["segments"]}) for r in results), default=0)
 
+        cost = job.get("cost") or {"usd": 0.0, "tokens_in": 0, "tokens_out": 0}
         outputs: List[Path] = []
         if "md" in cfg.output_formats:
             fm = front_matter({
@@ -247,6 +263,8 @@ class Pipeline:
                 "teams_signal": job.get("signals", ""), "speakers_max_per_part": speakers,
                 "parts": len(results), "stt_model": self.transcriber.model,
                 "formatter_model": self.formatter.model, "job": job["id"],
+                "cost_usd": round(cost["usd"], 5), "cost_inr": round(cost["usd"] * cfg.usd_inr, 2),
+                "formatter_tokens_in": cost["tokens_in"], "formatter_tokens_out": cost["tokens_out"],
             })
             path = folder / (stem + ".md")
             atomic_write_text(path, fm + "\n\n" + text.strip() + "\n")
@@ -262,15 +280,14 @@ class Pipeline:
         apply_retention(cfg, d, job)
         jobs.save(d, job)
         self.log.info("job_done", job=job["id"], title=title, outputs=len(outputs))
-        notify(cfg, self.log, "Transcript ready: %s" % title, "done")
+        notify(cfg, self.log, "Transcript ready: %s | cost %s" % (title, cost_text(cfg, cost["usd"])), "done")
         if open_after and cfg.open_editor and outputs:
             open_in_editor(cfg, self.log, outputs[0])
 
     def _finish_empty(self, d: Path, job: Dict[str, Any], why: str) -> None:
         """Nothing to transcribe/format: succeed without paying for a formatter call."""
         job["outputs"], job["title"], job["empty"] = [], "", why
-        jobs.record_success(job)
-        apply_retention(self.cfg, d, job)
+        jobs.record_success(job)  # audio deliberately KEPT: lets you check why it was silent
         jobs.save(d, job)
         self.log.info("job_empty", job=job["id"], why=why)
         notify(self.cfg, self.log, "No speech detected (%s)" % why, "error")

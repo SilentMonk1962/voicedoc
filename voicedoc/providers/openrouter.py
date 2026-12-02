@@ -193,6 +193,9 @@ class OpenAICompatFormatter(Formatter):
             provider.update(c.fmt_provider_extra)
             if provider:
                 payload["provider"] = provider
+        if c.fmt_reasoning_effort:
+            # keep hidden "thinking" short: it is billed as output and eats max_tokens
+            payload["reasoning"] = {"effort": c.fmt_reasoning_effort}
         if self._is_openrouter():
             payload["usage"] = {"include": True}  # ask for usage.cost
         return payload

@@ -29,7 +29,8 @@ DEFAULTS: Dict[str, str] = {
     "FORMATTER_MODEL": "anthropic/claude-haiku-4.5",
     "FORMATTER_MAX_TOKENS": "16000",
     "FORMATTER_PROVIDER_PREFS": "auto",  # auto (only for openrouter.ai) | always | never
-    "FORMATTER_PROVIDER_EXTRA": "{}",    # JSON merged into the provider object
+    "FORMATTER_PROVIDER_EXTRA": "{}",
+    "FORMATTER_REASONING_EFFORT": "",    # blank = not sent; low/medium/high for reasoning models    # JSON merged into the provider object
     # --- privacy routing (OpenRouter provider preferences) ---
     "ZDR": "true",
     "DATA_COLLECTION": "deny",
@@ -153,6 +154,7 @@ class Config:
         self.fmt_model = v["FORMATTER_MODEL"].strip()
         self.fmt_max_tokens = int(v["FORMATTER_MAX_TOKENS"])
         self.fmt_provider_prefs = v["FORMATTER_PROVIDER_PREFS"].strip().lower()
+        self.fmt_reasoning_effort = v["FORMATTER_REASONING_EFFORT"].strip().lower()
         self.fmt_provider_extra = _json_obj(v["FORMATTER_PROVIDER_EXTRA"], "FORMATTER_PROVIDER_EXTRA")
         # privacy
         self.zdr = _bool(v["ZDR"])

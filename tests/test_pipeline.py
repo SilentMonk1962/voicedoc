@@ -69,6 +69,17 @@ class HappyPathTests(PipelineBase):
         self.assertEqual(rows[1][8], "0.001000")                              # real usage.cost wins
         self.assertEqual(rows[1][9], "0.0880")                                # INR = USD * 88
 
+    def test_cost_totals_in_job_frontmatter_and_notification(self):
+        p = self.setup_job(6)
+        job = p.process(self.dir, open_after=False)
+        stt = 6 / 60 * 0.0035
+        self.assertAlmostEqual(job["cost"]["usd"], stt + 0.001, places=4)   # mp3 adds a few ms
+        self.assertEqual((job["cost"]["tokens_in"], job["cost"]["tokens_out"]), (100, 50))
+        md = [o for o in self.outputs() if o.suffix == ".md"][0].read_text()
+        self.assertIn("cost_usd: %s" % round(job["cost"]["usd"], 5), md)
+        self.assertIn("formatter_tokens_out: 50", md)
+        self.assertIn("cost Rs", self.log.app_path.read_text())
+
     def test_multi_part_split_offsets_and_boundaries(self):
         p = self.setup_job(25, CHUNK_MINUTES="0.15")   # 9 s chunks
         p.process(self.dir, open_after=False)
@@ -111,6 +122,7 @@ class HappyPathTests(PipelineBase):
         self.assertTrue(job["empty"])
         self.assertEqual(self.fm.calls, [])
         self.assertEqual(self.outputs(), [])
+        self.assertTrue((self.dir / "mic.wav").exists())               # silent audio kept
 
     def test_output_formats_configurable(self):
         p = self.setup_job(6, OUTPUT_FORMATS="md")
