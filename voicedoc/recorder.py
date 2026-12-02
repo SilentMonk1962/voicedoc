@@ -27,6 +27,25 @@ from .logs import Logger
 from .util import now_iso, tail
 
 
+def wav_peak(path: Path, skip: int = 4096) -> Optional[int]:
+    """Peak |sample| of a 16-bit PCM WAV that may still be growing. None = not enough data.
+
+    Skips the header area; a denied microphone yields exact zeros (peak 0).
+    """
+    import array
+    try:
+        with open(str(path), "rb") as f:
+            f.seek(skip)
+            data = f.read(16000 * 2 * 3)  # up to 3 s
+    except OSError:
+        return None
+    if len(data) < 16000:  # < 0.5 s of audio
+        return None
+    a = array.array("h")
+    a.frombytes(data[: len(data) // 2 * 2])
+    return max(abs(x) for x in a)
+
+
 def build_mic_cmd(cfg: Config, out: Path) -> List[str]:
     if cfg.mic_input_override:  # test hook (e.g. "-f lavfi -i sine=frequency=440")
         src = shlex.split(cfg.mic_input_override)

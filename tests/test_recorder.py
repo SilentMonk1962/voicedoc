@@ -163,6 +163,22 @@ class RecorderTests(TmpTestCase):
         time.sleep(0.3)
         self.assertFalse(st.pid_alive(s["ind_pid"]))
 
+    def test_silence_check_alerts_on_dead_mic_only(self):
+        silent = make_cfg(self.tmp, MIC_INPUT_OVERRIDE="-re -f lavfi -i anullsrc=r=16000:cl=mono")
+        self.cfg = silent
+        self.press()
+        sid = st.read_state(self.cfg.state_file)["id"]
+        self.assertEqual(cli.silence_check(self.cfg, self.log, sid, wait=1.5), "silent")
+        self.assertIn("MIC IS SILENT", self.log.app_path.read_text())
+        time.sleep(0.6)
+        self.press()
+        self.cfg = make_cfg(self.tmp, MIC_INPUT_OVERRIDE=MIC)
+        time.sleep(0.6)
+        self.press()
+        sid2 = st.read_state(self.cfg.state_file)["id"]
+        self.assertEqual(cli.silence_check(self.cfg, self.log, sid2, wait=1.5), "ok")
+        self.assertEqual(cli.silence_check(self.cfg, self.log, "other-id", wait=0), "gone")
+
     def test_mode_override(self):
         self.press(NO_MEETING, mode="meeting")
         time.sleep(1.0)

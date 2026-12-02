@@ -108,11 +108,35 @@ def _handle_press(cfg: Config, log: Logger, doc_mode: Optional[str],
         if state.get("note"):
             msg += ". " + state["note"]
     notify(cfg, log, msg, "start")
+    spawn_detached(cfg, log, ["_silence_check", state["id"]])
     return 0, "start", msg
+
+
+def silence_check(cfg: Config, log: Logger, rec_id: str, wait: float = 4.0) -> str:
+    """Runs detached a few seconds after start. Alerts at once if the mic gives pure silence."""
+    time.sleep(wait)
+    state = st.read_state(cfg.state_file)
+    if not state or state.get("id") != rec_id:
+        return "gone"
+    peak = recorder.wav_peak(Path(state["dir"]) / state.get("mic_file", "mic.wav"))
+    if peak is None:
+        log.warn("silence_check_no_data", id=rec_id)
+        return "nodata"
+    log.info("silence_check", id=rec_id, peak=peak, device=cfg.mic_device)
+    if peak == 0:
+        notify(cfg, log, "MIC IS SILENT - nothing is being recorded. Stop (press hotkey) and check "
+                         "MIC_DEVICE / Microphone permission.", "error")
+        return "silent"
+    return "ok"
 
 
 def spawn_worker(cfg: Config, log: Logger) -> None:
     """Start a detached background worker (no daemon: it exits when the queue is idle)."""
+    spawn_detached(cfg, log, ["_worker"])
+
+
+def spawn_detached(cfg: Config, log: Logger, subcmd: List[str]) -> None:
+    """Run `python -m voicedoc <subcmd>` fully detached (Shortcuts returns instantly)."""
     if not cfg.spawn_worker:
         return
     try:
@@ -120,7 +144,7 @@ def spawn_worker(cfg: Config, log: Logger) -> None:
         out = open(str(cfg.logs_dir / "worker.out"), "a")
         env = dict(os.environ)
         env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-        subprocess.Popen([sys.executable, "-m", "voicedoc", "_worker"], cwd=str(ROOT), env=env,
+        subprocess.Popen([sys.executable, "-m", "voicedoc"] + subcmd, cwd=str(ROOT), env=env,
                          stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
                          start_new_session=True)
         out.close()
@@ -307,6 +331,8 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--probe", action="store_true", help="one real STT call: verify diarization (uses `say`)")
     d.add_argument("--mic-test", action="store_true", help="record 1 s from the mic")
     sub.add_parser("_worker", help=argparse.SUPPRESS)
+    sc = sub.add_parser("_silence_check", help=argparse.SUPPRESS)
+    sc.add_argument("rec_id")
     return p
 
 
@@ -336,6 +362,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         except Exception as e:  # worker must never leave a traceback in a notification
             log.error("worker_crash", error=repr(e))
             return 1
+        return 0
+    if cmd == "_silence_check":
+        silence_check(cfg, log, args.rec_id)
         return 0
     if cmd == "retry":
         return cmd_retry(cfg, log, args)
