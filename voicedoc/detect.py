@@ -31,7 +31,7 @@ Runner = Callable[..., "object"]
 TITLES_SCRIPT = '''
 tell application "System Events"
   set out to {}
-  repeat with p in (every process whose name is in {%s})
+  repeat with p in (every process whose %s)
     try
       repeat with w in windows of p
         set end of out to name of w
@@ -111,7 +111,7 @@ def _teams_process(cfg: Config, runner: Runner) -> Optional[str]:
 
 def _window_titles(cfg: Config, runner: Runner):
     """-> (titles, error). error is set when the probe itself failed."""
-    quoted = ", ".join('"%s"' % n for n in cfg.teams_names)
+    quoted = " or ".join('name is "%s"' % n for n in cfg.teams_names)
     r = runner(["osascript", "-e", TITLES_SCRIPT % quoted], timeout=8)
     if r.returncode != 0:
         return [], (r.stderr.strip() or "osascript rc=%s" % r.returncode)[:160]
